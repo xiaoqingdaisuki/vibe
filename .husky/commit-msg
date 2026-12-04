@@ -15,4 +15,4 @@ if [ -f "$MSG_FILE" ]; then
   fi
 fi
 
-npx --no-install commitlint --edit "$MSG_FILE"
+pnpm exec commitlint --edit "$MSG_FILE"
