@@ -11,9 +11,10 @@ import { GameEngine } from './engine';
 import { CLASSES } from './static-data';
 import {
   clearPersistedLogs,
-  loadCharacterSnapshot,
+  inspectCharacter,
   loadPersistedLogs,
-  saveCharacterSnapshot,
+  persistCharacter,
+  rawCharacter,
   savePersistedLogs,
 } from './persistence';
 
@@ -70,6 +71,13 @@ export default function GamePageClient() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('inventory');
   const [combatCycleStartedAt, setCombatCycleStartedAt] = useState<number | null>(null);
   const [selectedClass, setSelectedClass] = useState<ClassType | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // 保留内存进度并报告磁盘写入结果
+  const saveCharacterSnapshot = useCallback((character: Character) => {
+    const result = persistCharacter(character);
+    setSaveFailed(!result.saved);
+    return result.snapshot;
+  }, []);
   const [loginError, setLoginError] = useState('');
 
   const combatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -77,19 +85,18 @@ export default function GamePageClient() {
   const currentUsernameRef = useRef<string>('');
   const firstCombatDoneRef = useRef(false);
 
-  // 日志变化时持久化当前用户的战斗记录
+  // 合并连续战斗日志写入，页面隐藏时立即保存
   useEffect(() => {
-    if (currentUsernameRef.current) {
-      savePersistedLogs(currentUsernameRef.current, logs);
-    }
+    const username = currentUsernameRef.current;
+    if (!username) return;
+    const flush = () => savePersistedLogs(username, logs);
+    const timer = setTimeout(flush, 350);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', flush);
+    };
   }, [logs]);
-
-  // 角色状态变化时同步游戏引擎实例
-  useEffect(() => {
-    if (character) {
-      engineRef.current = new GameEngine(character);
-    }
-  }, [character]);
 
   // 清理自动战斗计时器并重置引用
   const stopCombatLoop = useCallback(() => {
@@ -107,7 +114,7 @@ export default function GamePageClient() {
       const result = engineRef.current.autoRetryCombat();
       const updatedChar = saveCharacterSnapshot(engineRef.current.character);
       engineRef.current.character = updatedChar;
-      setCharacter(updatedChar);
+      setCharacter(structuredClone(updatedChar));
 
       const combatLog: LogEntry = {
         id: nextLogId(),
@@ -153,7 +160,7 @@ export default function GamePageClient() {
     } finally {
       setCombatCycleStartedAt(Date.now());
     }
-  }, []);
+  }, [saveCharacterSnapshot]);
 
   // 重置战斗周期并启动定时自动战斗
   const startCombatLoop = useCallback(() => {
@@ -261,7 +268,16 @@ export default function GamePageClient() {
     setLoginError('');
 
     const trimmedUsername = username.trim();
-    const localData = loadCharacterSnapshot(trimmedUsername);
+    const result = inspectCharacter(trimmedUsername);
+    if (result === 'corrupted' || result === 'unavailable') {
+      setLoginError(
+        result === 'corrupted'
+          ? '角色存档异常，已保留原始数据，停止创建角色。'
+          : '无法读取存档，请检查浏览器存储权限。',
+      );
+      return;
+    }
+    const localData = result === 'missing' ? null : result;
 
     if (localData) {
       // 迁移旧角色数据，确保新增字段存在
@@ -299,28 +315,36 @@ export default function GamePageClient() {
         };
         setLogs((prev) => [...prev, compensationLog].slice(-50));
       }
-      setCharacter(engine.character);
-      saveCharacterSnapshot(engine.character);
+      engineRef.current = engine;
+      engine.character = saveCharacterSnapshot(engine.character);
+      setCharacter(structuredClone(engine.character));
       enterGame();
     } else {
       setPhase('class_select');
     }
-  }, [username, processOfflineProgress, enterGame]);
+  }, [username, processOfflineProgress, enterGame, saveCharacterSnapshot]);
 
   // 使用选定职业创建角色、初始化战斗属性并进入游戏
   const handleClassSelect = useCallback(() => {
     if (!selectedClass) return;
 
     const trimmedUsername = username.trim();
+    if (inspectCharacter(trimmedUsername) !== 'missing') {
+      setPhase('login');
+      setLoginError('存档状态已变化，请重新登录。');
+      return;
+    }
     const newChar = createDefaultCharacter(trimmedUsername, selectedClass);
 
     currentUsernameRef.current = trimmedUsername;
     const engine = new GameEngine(newChar);
     engine.refreshCombatStats();
     const savedCharacter = saveCharacterSnapshot(engine.character);
-    setCharacter(savedCharacter);
+    engine.character = savedCharacter;
+    engineRef.current = engine;
+    setCharacter(structuredClone(savedCharacter));
     enterGame();
-  }, [selectedClass, username, enterGame]);
+  }, [selectedClass, username, enterGame, saveCharacterSnapshot]);
 
   // 处理角色交互或清空日志，并及时同步引擎与持久化状态
   const handleAction = useCallback(
@@ -343,7 +367,7 @@ export default function GamePageClient() {
         // 使用 flushSync 立即提交 React 状态更新
         // 确保下次战斗读取操作完成后的背包数据
         flushSync(() => {
-          setCharacter(updatedChar);
+          setCharacter(structuredClone(updatedChar));
         });
 
         if (result.logs.length > 0) {
@@ -354,7 +378,7 @@ export default function GamePageClient() {
         console.error('[handleAction] error:', err);
       }
     },
-    [character],
+    [character, saveCharacterSnapshot],
   );
 
   // 组件卸载时停止自动战斗循环
@@ -374,7 +398,7 @@ export default function GamePageClient() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
+  }, [saveCharacterSnapshot]);
 
   // 首次进入游玩阶段且引擎就绪后立即执行一场战斗
   useEffect(() => {
@@ -399,12 +423,32 @@ export default function GamePageClient() {
           用户名
         </label>
         {loginError && (
-          <div className="border-error bg-error text-error rounded-lg border p-3 text-sm">{loginError}</div>
+          <div className="border-error bg-error text-error rounded-lg border p-3 text-sm">
+            {loginError}
+            <button
+              className="min-h-10"
+              type="button"
+              onClick={() => {
+                const data = rawCharacter(username.trim());
+                if (!data) return;
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+                link.download = 'vibe-character.json';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+              }}
+            >
+              导出原始存档
+            </button>
+          </div>
         )}
         <input
           type="text"
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            setLoginError('');
+          }}
           onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
           placeholder="用户名"
           id="game-username"
@@ -442,14 +486,17 @@ export default function GamePageClient() {
   // 游玩阶段
   if (phase === 'playing' && character) {
     return (
-      <GameLayout
-        character={character}
-        logs={logs}
-        activeTab={activeTab}
-        combatCycleStartedAt={combatCycleStartedAt}
-        onTabChange={setActiveTab}
-        onAction={handleAction}
-      />
+      <>
+        {saveFailed && <p role="alert">存档写入失败，当前进度仅保留在内存中。</p>}
+        <GameLayout
+          character={character}
+          logs={logs}
+          activeTab={activeTab}
+          combatCycleStartedAt={combatCycleStartedAt}
+          onTabChange={setActiveTab}
+          onAction={handleAction}
+        />
+      </>
     );
   }
 

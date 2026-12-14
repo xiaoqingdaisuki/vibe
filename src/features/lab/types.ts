@@ -4,6 +4,7 @@ export type LabAppCategory = 'tool' | 'game' | 'ai' | 'visualization' | 'experim
 
 export type LabApp = {
   slug: string;
+  layout?: 'fullscreen' | 'standalone';
   title: string;
   description: string;
   category: LabAppCategory;

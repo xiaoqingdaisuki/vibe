@@ -207,65 +207,7 @@ export function InventoryPanel({ character, onAction }: InventoryPanelProps) {
     onAction({ type: 'sort' });
   }, [onAction]);
 
-  // 按筛选条件收集物品，并按排序规则生成有序类型分组
-  const grouped = useMemo(() => {
-    const groups = new Map<string, Item[]>();
-
-    for (const item of character.inventory) {
-      if (typeFilter.size > 0 && !typeFilter.has(item.type)) continue;
-      if (rarityFilter.size > 0 && !rarityFilter.has(item.rarity)) continue;
-
-      const key = item.type;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(item);
-    }
-
-    for (const items of groups.values()) {
-      items.sort(
-        // 根据当前排序条件比较物品的稀有度、等级或名称
-        (a, b) => {
-          if (sortBy === 'rarity') {
-            const rDiff = RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity];
-            if (rDiff !== 0) return rDiff;
-          }
-          if (sortBy === 'level') {
-            const lDiff = (b.minLevel || 0) - (a.minLevel || 0);
-            if (lDiff !== 0) return lDiff;
-          }
-          if (sortBy === 'name') {
-            return a.name.localeCompare(b.name);
-          }
-          return 0;
-        },
-      );
-    }
-
-    const sortedGroups = new Map<string, Item[]>();
-    const groupOrder = TYPE_ORDER.filter((t) => groups.has(t));
-    for (const type of groupOrder) {
-      sortedGroups.set(type, groups.get(type)!);
-    }
-
-    return sortedGroups;
-  }, [character.inventory, typeFilter, rarityFilter, sortBy]);
-
-  // 在各类型分组中合并相同物品并统计数量
-  const aggregated = useMemo(() => {
-    const result = new Map<string, { item: Item; count: number }[]>();
-    for (const [type, items] of grouped) {
-      const map = new Map<string, { item: Item; count: number }>();
-      for (const item of items) {
-        if (map.has(item.id)) {
-          map.get(item.id)!.count++;
-        } else {
-          map.set(item.id, { item, count: 1 });
-        }
-      }
-      result.set(type, Array.from(map.values()));
-    }
-    return result;
-  }, [grouped]);
-
+  const aggregated = useInventoryGroups({ inventory: character.inventory, typeFilter, rarityFilter, sortBy });
   // 判断物品名称是否在角色收藏列表中
   const isFavorite = useCallback(
     (itemName: string) => {
@@ -623,4 +565,78 @@ export function InventoryPanel({ character, onAction }: InventoryPanelProps) {
       )}
     </div>
   );
+}
+
+// 按类型筛选、排序并合并相同物品
+function useInventoryGroups({
+  inventory,
+  typeFilter,
+  rarityFilter,
+  sortBy,
+}: {
+  inventory: Item[];
+  typeFilter: TypeFilter;
+  rarityFilter: RarityFilter;
+  sortBy: SortKey;
+}) {
+  // 按筛选条件收集物品，并按排序规则生成有序类型分组
+  const grouped = useMemo(() => {
+    const groups = new Map<string, Item[]>();
+
+    for (const item of inventory) {
+      if (typeFilter.size > 0 && !typeFilter.has(item.type)) continue;
+      if (rarityFilter.size > 0 && !rarityFilter.has(item.rarity)) continue;
+
+      const key = item.type;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(item);
+    }
+
+    for (const items of groups.values()) {
+      items.sort(
+        // 根据当前排序条件比较物品的稀有度、等级或名称
+        (a, b) => {
+          if (sortBy === 'rarity') {
+            const rDiff = RARITY_INDEX[b.rarity] - RARITY_INDEX[a.rarity];
+            if (rDiff !== 0) return rDiff;
+          }
+          if (sortBy === 'level') {
+            const lDiff = (b.minLevel || 0) - (a.minLevel || 0);
+            if (lDiff !== 0) return lDiff;
+          }
+          if (sortBy === 'name') {
+            return a.name.localeCompare(b.name);
+          }
+          return 0;
+        },
+      );
+    }
+
+    const sortedGroups = new Map<string, Item[]>();
+    const groupOrder = TYPE_ORDER.filter((t) => groups.has(t));
+    for (const type of groupOrder) {
+      sortedGroups.set(type, groups.get(type)!);
+    }
+
+    return sortedGroups;
+  }, [inventory, typeFilter, rarityFilter, sortBy]);
+
+  // 在各类型分组中合并相同物品并统计数量
+  const aggregated = useMemo(() => {
+    const result = new Map<string, { item: Item; count: number }[]>();
+    for (const [type, items] of grouped) {
+      const map = new Map<string, { item: Item; count: number }>();
+      for (const item of items) {
+        if (map.has(item.id)) {
+          map.get(item.id)!.count++;
+        } else {
+          map.set(item.id, { item, count: 1 });
+        }
+      }
+      result.set(type, Array.from(map.values()));
+    }
+    return result;
+  }, [grouped]);
+
+  return aggregated;
 }

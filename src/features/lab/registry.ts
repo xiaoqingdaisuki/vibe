@@ -2,9 +2,9 @@
 
 import type { LabApp } from './types';
 
-const registeredLabApps: LabApp[] = [
+const registeredLabApps = [
   {
-    slug: 'agent',
+    slug: 'agent' as const,
     title: 'AI助手',
     description: 'AI 对话助手，支持 api 模型调用、流式回复与文本生成图片。',
     category: 'app',
@@ -14,7 +14,8 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'future-backend',
   },
   {
-    slug: 'map',
+    slug: 'map' as const,
+    layout: 'fullscreen',
     title: '地图',
     description: '基于高德地图SDK的地图应用，支持定位、附近搜索、多种出行路线与地图工具。',
     category: 'public-api',
@@ -24,7 +25,8 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'public-api',
   },
   {
-    slug: 'mahjong',
+    slug: 'mahjong' as const,
+    layout: 'fullscreen',
     title: '日本麻将',
     description: '纯前端日本麻将训练游戏，支持本地人机对局、牌型图鉴与牌局复盘。',
     category: 'game',
@@ -34,7 +36,8 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'gba',
+    slug: 'gba' as const,
+    layout: 'standalone',
     title: 'GBA emulator',
     description: '基于 WASM 与 Canvas 的 GBA 模拟器，支持本地 ROM 和浏览器存档。',
     category: 'game',
@@ -44,7 +47,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'note',
+    slug: 'note' as const,
     title: '笔记',
     description: '自由记录文本与临时备忘，内容只保存在当前浏览器。',
     category: 'tool',
@@ -54,7 +57,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'editor',
+    slug: 'editor' as const,
     title: '代码编辑器',
     description: '在线编辑 React 与 HTML、CSS、JavaScript，实时预览效果。',
     category: 'tool',
@@ -64,7 +67,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'timezone',
+    slug: 'timezone' as const,
     title: '时区工具',
     description: '根据设备时区实时显示本地与世界时间，一键复制常用代码时间格式。',
     category: 'tool',
@@ -74,7 +77,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'rss',
+    slug: 'rss' as const,
     title: 'RSS Reader',
     description: '聚合你的RSS订阅',
     category: 'app',
@@ -84,7 +87,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'sudoku',
+    slug: 'sudoku' as const,
     title: '数独',
     description: '数独游戏，支持五级难度与键盘操作。',
     category: 'game',
@@ -94,7 +97,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'minesweeper',
+    slug: 'minesweeper' as const,
     title: '扫雷',
     description: '经典扫雷游戏，支持预设与自定义难度。',
     category: 'game',
@@ -104,7 +107,8 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'rpg',
+    slug: 'rpg' as const,
+    layout: 'fullscreen',
     title: 'Adventure',
     description: '文字挂机冒险RPG游戏，选择职业，自动战斗，收集装备！',
     category: 'game',
@@ -114,7 +118,7 @@ const registeredLabApps: LabApp[] = [
     dataSource: 'local',
   },
   {
-    slug: 'skill',
+    slug: 'skill' as const,
     title: 'Skill',
     description: 'Skills 资源集合，提供技能、知识、工具等内容的快速访问。',
     category: 'app',
@@ -123,6 +127,7 @@ const registeredLabApps: LabApp[] = [
     featured: true,
     dataSource: 'local',
   },
-];
+] satisfies LabApp[];
+export type AppSlug = (typeof registeredLabApps)[number]['slug'];
 
 export const labApps: LabApp[] = registeredLabApps;

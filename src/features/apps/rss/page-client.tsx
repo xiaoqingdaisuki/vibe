@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { getStorageItem, setStorageItem } from '@/lib/storage';
 import { FeedErrorState } from './feed-error-state';
 import { loadFeedOnce } from './load-feed';
+import { downloadOpml, readOpml } from './opml';
 import { createStoredSubscriptions, restoreSubscriptions } from './subscriptions';
 import type { RssFeed, RssFeedItem } from './types';
 import { STORAGE_KEY } from './types';
@@ -422,6 +423,8 @@ function AddFeedForm({ onAdd }: { onAdd: (url: string, feed: RssFeed) => void })
 
 // RSS 阅读器主组件，管理订阅、加载和展示
 export default function RSSReader() {
+  const [saveError, setSaveError] = useState(false);
+  const [importMessage, setImportMessage] = useState('');
   const [subscriptions, setSubscriptions] = useState<string[]>([]);
   const [feeds, setFeeds] = useState<Map<string, RssFeed>>(new Map());
   const [loadingFeeds, setLoadingFeeds] = useState<Set<string>>(new Set());
@@ -535,15 +538,20 @@ export default function RSSReader() {
   useEffect(() => {
     if (subscriptions.length === 0) return;
 
-    subscriptions.forEach(
-      // 跳过已有缓存的订阅，仅加载缺失内容
-      (url) => {
-        const existing = feedsRef.current.get(url);
-        if (existing) return;
-
-        void loadFeed(url);
-      },
-    );
+    const queue = subscriptions.filter((url) => !feedsRef.current.has(url) && !loadingFeedsRef.current.has(url));
+    let active = true;
+    // 限制并发并在订阅列表变化后停止旧队列
+    async function worker() {
+      while (active) {
+        const url = queue.shift();
+        if (!url) return;
+        await loadFeed(url);
+      }
+    }
+    for (let i = 0; i < 4; i++) void worker();
+    return () => {
+      active = false;
+    };
   }, [loadFeed, subscriptions]);
 
   // 缓存新订阅内容并持久化去重后的订阅列表
@@ -565,29 +573,20 @@ export default function RSSReader() {
         return next;
       },
     );
-    setSubscriptions(
-      // 去重添加订阅，并同步持久化数据与当前列表引用
-      (prev) => {
-        if (prev.includes(url)) return prev;
-        const next = [...prev, url];
-        setStorageItem(STORAGE_KEY, createStoredSubscriptions(next));
-        subsRef.current = next;
-        return next;
-      },
-    );
+    if (!subsRef.current.includes(url)) {
+      const next = [...subsRef.current, url];
+      subsRef.current = next;
+      setSubscriptions(next);
+      setSaveError(!setStorageItem(STORAGE_KEY, createStoredSubscriptions(next)));
+    }
   }, []);
 
   // 移除订阅并同步清理缓存内容与错误状态
   const removeSubscription = useCallback((url: string) => {
-    setSubscriptions(
-      // 移除指定订阅，并同步持久化数据与当前列表引用
-      (prev) => {
-        const next = prev.filter((u) => u !== url);
-        setStorageItem(STORAGE_KEY, createStoredSubscriptions(next));
-        subsRef.current = next;
-        return next;
-      },
-    );
+    const remaining = subsRef.current.filter((item) => item !== url);
+    subsRef.current = remaining;
+    setSubscriptions(remaining);
+    setSaveError(!setStorageItem(STORAGE_KEY, createStoredSubscriptions(remaining)));
     setFeeds(
       // 从内容缓存中移除已取消的订阅
       (prev) => {
@@ -607,11 +606,33 @@ export default function RSSReader() {
   }, []);
 
   const expandedFeedUrl = hasUserToggled ? expandedUrl : subscriptions[0];
+  // 合并导入列表，保留已有订阅与顺序
+  async function importSubscriptions(file: File): Promise<void> {
+    try {
+      if (file.size > 2_000_000) {
+        setImportMessage('请选择小于 2 MB 的 OPML 文件');
+        return;
+      }
+      const imported = readOpml(await file.text());
+      if (!imported.length) {
+        setImportMessage('文件中未找到有效的订阅地址');
+        return;
+      }
+      const next = [...new Set([...subsRef.current, ...imported])];
+      setImportMessage('新增订阅 ' + (next.length - subsRef.current.length) + ' 个');
+      subsRef.current = next;
+      setSubscriptions(next);
+      setSaveError(!setStorageItem(STORAGE_KEY, createStoredSubscriptions(next)));
+    } catch {
+      setImportMessage('读取文件失败，请检查 OPML 文件');
+    }
+  }
 
   return (
     <div className={styles.container}>
       <header className={styles.header}>
         <h1 className={styles.title}>RSS Reader</h1>
+        {saveError && <p role="alert">订阅仅保留在本页，请检查存储权限。</p>}
         <p className={styles.subtitle}>聚合你的RSS订阅</p>
       </header>
 
@@ -619,6 +640,30 @@ export default function RSSReader() {
         <div className={styles.addSection}>
           <h2 className={styles.sectionTitle}>管理订阅</h2>
           <AddFeedForm onAdd={addSubscription} />
+          <div className="flex flex-wrap gap-4">
+            <label className="relative inline-flex min-h-10 items-center text-accent focus-within:outline">
+              导入 OPML
+              <input
+                type="file"
+                className="absolute inset-0 w-full cursor-pointer opacity-0"
+                accept=".opml,.xml"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void importSubscriptions(file);
+                }}
+              />
+            </label>
+            <button
+              className="min-h-10 text-accent"
+              type="button"
+              disabled={!subscriptions.length}
+              onClick={() => downloadOpml(subscriptions)}
+            >
+              导出 OPML
+            </button>
+            <span role="status">{importMessage}</span>
+          </div>
         </div>
       </section>
 
@@ -653,13 +698,18 @@ export default function RSSReader() {
 
               if (feed) {
                 return (
-                  <FeedSection
-                    key={url}
-                    feed={feed}
-                    onRemove={() => removeSubscription(url)}
-                    expanded={expandedFeedUrl === url}
-                    onToggle={() => handleToggle(url)}
-                  />
+                  <div key={url}>
+                    <button type="button" className="min-h-10 text-accent" onClick={() => void loadFeed(url)}>
+                      刷新
+                    </button>
+                    {error && <p role="alert">{error}</p>}
+                    <FeedSection
+                      feed={feed}
+                      onRemove={() => removeSubscription(url)}
+                      expanded={expandedFeedUrl === url}
+                      onToggle={() => handleToggle(url)}
+                    />
+                  </div>
                 );
               }
 

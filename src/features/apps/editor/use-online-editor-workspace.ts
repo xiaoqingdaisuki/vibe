@@ -16,6 +16,8 @@ import {
 import { loadWorkspace, saveWorkspace } from './workspace-storage';
 
 interface OnlineEditorWorkspaceController {
+  hasLoadedStorage: boolean;
+  saveFailed: boolean;
   activeEditor: EditorDocument;
   addEditor: () => void;
   closeEditor: (editorId: string) => void;
@@ -43,6 +45,7 @@ function getBrowserStorage(): Storage | null {
 export function useOnlineEditorWorkspace(): OnlineEditorWorkspaceController {
   const [workspace, setWorkspace] = useState<OnlineEditorWorkspace>(createDefaultWorkspace);
   const [hasLoadedStorage, setHasLoadedStorage] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const workspaceRef = useRef(workspace);
 
   // 同步工作区引用，供页面离开时读取最新状态
@@ -70,7 +73,7 @@ export function useOnlineEditorWorkspace(): OnlineEditorWorkspaceController {
     }
 
     const timeoutId = window.setTimeout(() => {
-      saveWorkspace(getBrowserStorage(), workspace);
+      setSaveFailed(!saveWorkspace(getBrowserStorage(), workspace));
     }, 500);
 
     return () => window.clearTimeout(timeoutId);
@@ -125,6 +128,8 @@ export function useOnlineEditorWorkspace(): OnlineEditorWorkspaceController {
   };
 
   return {
+    hasLoadedStorage,
+    saveFailed,
     activeEditor,
     addEditor,
     closeEditor,

@@ -12,13 +12,25 @@ export function getStorageItem<T>(key: string, defaultValue: T): T {
   }
 }
 
-// 将值序列化后写入 localStorage
-export function setStorageItem<T>(key: string, value: T): void {
-  if (typeof window === 'undefined') return;
-
+export type WriteResult = { ok: true } | { ok: false; reason: 'quota' | 'unavailable' };
+// 统一存储写入错误，调用方决定如何保留未保存的数据
+export function writeJson(storage: Pick<Storage, 'setItem'> | null, key: string, value: unknown): WriteResult {
+  if (!storage) return { ok: false, reason: 'unavailable' };
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    storage.setItem(key, JSON.stringify(value));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error && error.name === 'QuotaExceededError' ? 'quota' : 'unavailable',
+    };
+  }
+}
+// 兼容浏览器拒绝访问本地存储的情况
+export function setStorageItem<T>(key: string, value: T): boolean {
+  try {
+    return writeJson(window.localStorage, key, value).ok;
   } catch {
-    // 存储失败时保留当前页面状态
+    return false;
   }
 }

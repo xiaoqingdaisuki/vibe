@@ -2571,16 +2571,23 @@ function drawScene(
   const width = app.screen.width;
   const height = app.screen.height;
   const layout = getLayout(width, height);
-  app.stage.removeChildren().forEach((child) => child.destroy({ children: true }));
+  const backgroundKey = ['table', width, height, textures.size].join('-');
+  const reuse = screen !== 'lobby' && app.stage.children[0]?.label === backgroundKey;
+  app.stage.removeChildren(reuse ? 1 : 0).forEach((child) => child.destroy({ children: true }));
   app.stage.eventMode = 'static';
   app.stage.hitArea = new api.Rectangle(0, 0, width, height);
+  if (screen !== 'lobby' && !reuse) {
+    const background = new api.Container();
+    background.label = backgroundKey;
+    drawAtmosphere(api, background, layout, 'table', textures);
+    app.stage.addChild(background);
+  }
   const root = new api.Container();
   app.stage.addChild(root);
   if (screen === 'lobby') {
     drawLobbyScene(api, root, layout, textures, hasStarted);
     return;
   }
-  drawAtmosphere(api, root, layout, 'table', textures);
   drawBoard(api, root, state, layout, textures, selectedTileId);
   if (reviewMode) {
     drawReviewOverlay(api, root, state, layout, textures);

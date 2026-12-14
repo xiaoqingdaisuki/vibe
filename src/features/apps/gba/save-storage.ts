@@ -90,6 +90,7 @@ export async function saveGbaSave(record: GbaSaveRecord): Promise<void> {
       const transaction = database.transaction(STORE_NAME, 'readwrite');
       transaction.objectStore(STORE_NAME).put({ ...record, data: record.data.slice(0) });
       transaction.onerror = () => reject(transaction.error ?? new Error('写入游戏存档失败。'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('写入游戏存档已中止。'));
       transaction.oncomplete = () => resolve();
     },
   ).finally(() => database.close());

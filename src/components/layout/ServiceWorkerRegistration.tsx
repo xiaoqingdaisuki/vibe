@@ -11,7 +11,7 @@ async function registerServiceWorker(): Promise<void> {
   if (!isSecureOrigin || !('serviceWorker' in navigator)) return;
 
   try {
-    await navigator.serviceWorker.register('/sw.js?v=3', { scope: '/' });
+    await navigator.serviceWorker.register('/sw.js?v=4', { scope: '/' });
   } catch {
     // PWA 功能是渐进增强，注册失败不应阻断站点使用
   }

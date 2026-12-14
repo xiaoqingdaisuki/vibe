@@ -58,7 +58,10 @@ export function TimezoneTool() {
   // 每秒同步浏览器时间，避免服务端与客户端初始时间不一致
   useEffect(() => {
     // 刷新当前时间以同步各时区时钟
-    const updateTime = () => setCurrentTime(dayjs());
+    const updateTime = () => {
+      if (!document.hidden) setCurrentTime(dayjs());
+    };
+    document.addEventListener('visibilitychange', updateTime);
     const animationFrameId = window.requestAnimationFrame(
       // 挂载后初始化当前时间与浏览器本地时区
       () => {
@@ -72,6 +75,7 @@ export function TimezoneTool() {
     return () => {
       window.cancelAnimationFrame(animationFrameId);
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', updateTime);
       if (resetCopyStatusTimer.current) window.clearTimeout(resetCopyStatusTimer.current);
     };
   }, []);

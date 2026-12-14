@@ -14,6 +14,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// 在迁移前验证背包和装备的物品字段
+function validItem(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    ['equipment', 'chest', 'material', 'skill_book'].includes(String(value.type)) &&
+    ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic', 'transcendent'].includes(String(value.rarity)) &&
+    ['id', 'name', 'description', 'rarity', 'type'].every((key) => typeof value[key] === 'string')
+  );
+}
+
 // 校验值是否符合角色快照结构
 function isCharacterSnapshot(value: unknown): value is Character {
   if (!isRecord(value) || !isRecord(value.stats) || !isRecord(value.equipment)) return false;
@@ -24,7 +34,13 @@ function isCharacterSnapshot(value: unknown): value is Character {
     numbers.some((key) => typeof value[key] !== 'number' || !Number.isFinite(value[key]))
   )
     return false;
+  if (!['warrior', 'mage', 'rogue'].includes(String(value.class))) return false;
   if (!Array.isArray(value.inventory) || !Array.isArray(value.skills)) return false;
+  if (
+    !value.inventory.every(validItem) ||
+    Object.values(value.equipment).some((item) => item !== null && !validItem(item))
+  )
+    return false;
   if (value.skillUsage !== undefined && !isRecord(value.skillUsage)) return false;
   if (
     value.inventoryMax !== undefined &&
@@ -124,37 +140,83 @@ export function loadCharacterSnapshot(username: string, storage = getBrowserStor
     const key = getCharacterStorageKey(username);
     const currentData = storage.getItem(key);
     const currentValue: unknown = currentData ? JSON.parse(currentData) : null;
-    if (isCharacterSnapshot(currentValue)) return migrateCharacterSnapshot(currentValue);
+    if (currentData !== null)
+      return isCharacterSnapshot(currentValue) && currentValue.username === username
+        ? migrateCharacterSnapshot(currentValue)
+        : null;
 
     const legacyData = storage.getItem(getLegacyCharacterStorageKey(username));
     const legacyValue: unknown = legacyData ? JSON.parse(legacyData) : null;
-    if (!isCharacterSnapshot(legacyValue)) return null;
+    if (!isCharacterSnapshot(legacyValue) || legacyValue.username !== username) return null;
 
     const migrated = migrateCharacterSnapshot(legacyValue);
-    storage.setItem(key, JSON.stringify(migrated));
+    try {
+      storage.setItem(key, JSON.stringify(migrated));
+    } catch {
+      /* 保留可读取的旧档 */
+    }
     return migrated;
   } catch {
     return null;
   }
 }
 
+// 区分首次创建角色和无法读取的存档，避免覆盖旧数据
+export function inspectCharacter(username: string, storage = getBrowserStorage()) {
+  if (!storage) return 'unavailable';
+  try {
+    const raw =
+      storage.getItem(getCharacterStorageKey(username)) ?? storage.getItem(getLegacyCharacterStorageKey(username));
+    if (raw === null) return 'missing';
+    const character = loadCharacterSnapshot(username, storage);
+    return character?.username === username ? character : 'corrupted';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 // 保存角色快照到 localStorage，附带 lastActive 时间戳
-export function saveCharacterSnapshot(
+export function persistCharacter(
   character: Character,
   storage = getBrowserStorage(),
   now: () => number = Date.now,
-): Character {
+): { snapshot: Character; saved: boolean } {
   const snapshot = { ...character, lastActive: now() };
-  if (!storage) return snapshot;
+  if (!storage) return { snapshot, saved: false };
 
   try {
     storage.setItem(getCharacterStorageKey(snapshot.username), JSON.stringify(snapshot));
+  } catch {
+    return { snapshot, saved: false };
+  }
+  try {
     storage.setItem(SESSION_KEY, JSON.stringify({ username: snapshot.username, lastLogin: snapshot.lastActive }));
   } catch {
     // 存储不可用或已满时仍允许游戏在内存中继续运行
   }
 
-  return snapshot;
+  return { snapshot, saved: true };
+}
+// 保留已有自动保存接口
+export function saveCharacterSnapshot(
+  character: Character,
+  storage = getBrowserStorage(),
+  now: () => number = Date.now,
+): Character {
+  return persistCharacter(character, storage, now).snapshot;
+}
+// 导出当前或旧版存档原文，方便恢复异常记录
+export function rawCharacter(username: string): string | null {
+  try {
+    const storage = getBrowserStorage();
+    return (
+      storage?.getItem(getCharacterStorageKey(username)) ??
+      storage?.getItem(getLegacyCharacterStorageKey(username)) ??
+      null
+    );
+  } catch {
+    return null;
+  }
 }
 
 // 从 localStorage 加载持久化日志

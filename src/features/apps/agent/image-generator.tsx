@@ -3,7 +3,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useId, useState } from 'react';
+import { useId, useState, useRef, useEffect } from 'react';
 
 import { generateAgentImage } from './image-api';
 import styles from './styles/Agent.module.css';
@@ -34,6 +34,9 @@ export function ImageGenerator() {
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  // 离开页面时终止上游请求
+  useEffect(() => () => pending.current?.abort(), []);
   const promptId = useId();
 
   // 校验提示词并提交图像生成请求，统一更新结果与错误状态
@@ -41,14 +44,19 @@ export function ImageGenerator() {
     const trimmedPrompt = prompt.trim();
     if (!trimmedPrompt || isGenerating) return;
 
+    const controller = new AbortController();
+    pending.current = controller;
     setIsGenerating(true);
     setError(null);
     try {
-      const image = await generateAgentImage(trimmedPrompt);
+      const image = await generateAgentImage(trimmedPrompt, controller.signal);
+      if (controller.signal.aborted) return;
       setImageDataUrl(image.imageDataUrl);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : '图像生成失败，请稍后重试。');
+      if (!controller.signal.aborted)
+        setError(requestError instanceof Error ? requestError.message : '图像生成失败，请稍后重试。');
     } finally {
+      pending.current = null;
       setIsGenerating(false);
     }
   };
@@ -66,6 +74,11 @@ export function ImageGenerator() {
         </span>
         <span className={styles.imageGeneratorTitle}>文本生成图像</span>
       </button>
+      {isGenerating && (
+        <button type="button" className="min-h-10" onClick={() => pending.current?.abort()}>
+          取消生成
+        </button>
+      )}
 
       {isOpen ? (
         <div className={styles.imageGeneratorBody}>

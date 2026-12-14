@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { confirmGbaReset, RESET_CONFIRMATION_MESSAGES } from './reset-confirmation.ts';
+import { afterGbaSave, confirmGbaReset, RESET_CONFIRMATION_MESSAGES } from './reset-confirmation.ts';
 
 test('requires both reset confirmations in order', () => {
   const messages: string[] = [];
@@ -24,4 +24,24 @@ test('stops reset confirmation after the first rejection', () => {
 
   assert.equal(confirmed, false);
   assert.deepEqual(messages, [RESET_CONFIRMATION_MESSAGES[0]]);
+});
+
+test('保存失败、事务中止和过期请求均不得销毁旧核心', async () => {
+  let released = 0;
+  const proceed = () => {
+    released++;
+  };
+  const current = () => true;
+  for (const save of [
+    async () => false,
+    async () => {
+      throw Error('abort');
+    },
+  ]) {
+    assert.equal(await afterGbaSave({ save, current, proceed }), false);
+  }
+  assert.equal(await afterGbaSave({ save: async () => true, current: () => false, proceed }), false);
+  assert.equal(released, 0);
+  assert.equal(await afterGbaSave({ save: async () => true, current, proceed }), true);
+  assert.equal(released, 1);
 });

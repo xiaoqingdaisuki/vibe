@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  inspectCharacter,
+  persistCharacter,
   getCharacterStorageKey,
   getLogsStorageKey,
   loadCharacterSnapshot,
@@ -119,4 +121,23 @@ test('character snapshots preserve the one-time compensation flag', () => {
   saveCharacterSnapshot(character, storage, () => 10);
 
   assert.equal(loadCharacterSnapshot('veteran', storage)?.mythicChestCompensationGranted, true);
+});
+
+test('异常背包不会被当作新角色或覆盖原始数据', () => {
+  const storage = new MemoryStorage();
+  assert.equal(inspectCharacter('a', storage), 'missing');
+  const raw = JSON.stringify({ ...createCharacter('a'), inventory: [null] });
+  storage.setItem(getCharacterStorageKey('a'), raw);
+  assert.equal(inspectCharacter('a', storage), 'corrupted');
+  assert.equal(storage.getItem(getCharacterStorageKey('a')), raw);
+});
+
+test('空间耗尽时保留角色进度并显式报告写入失败', () => {
+  const storage = new MemoryStorage();
+  storage.setItem = () => {
+    throw Error('quota');
+  };
+  const result = persistCharacter(createCharacter('demo'), storage, () => 123);
+  assert.equal(result.saved, false);
+  assert.equal(result.snapshot.lastActive, 123);
 });

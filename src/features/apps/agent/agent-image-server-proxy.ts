@@ -42,7 +42,7 @@ function getImageApiUrl(): string | null {
 }
 
 // 代理图像生成请求到上游StepFun API
-export async function proxyAgentImage(payload: unknown): Promise<ImageProxyResult> {
+export async function proxyAgentImage(payload: unknown, signal?: AbortSignal): Promise<ImageProxyResult> {
   const prompt =
     typeof payload === 'object' && payload !== null && !Array.isArray(payload)
       ? (payload as Record<string, unknown>).prompt
@@ -69,7 +69,7 @@ export async function proxyAgentImage(payload: unknown): Promise<ImageProxyResul
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ prompt: prompt.trim() }),
-      signal: AbortSignal.timeout(getAgentRequestTimeoutMs()),
+      signal: AbortSignal.any([AbortSignal.timeout(getAgentRequestTimeoutMs()), ...(signal ? [signal] : [])]),
       cache: 'no-store',
     });
   } catch (error) {

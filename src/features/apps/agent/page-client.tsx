@@ -768,15 +768,23 @@ function NewConversationDialog({ onCancel, onConfirm }: { onCancel: () => void; 
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  // 订阅 Escape 按键以取消确认弹窗，并在卸载时移除监听
+  // 模态期间锁定背景滚动，退出时还原
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+  // 监听取消操作
   useEffect(() => {
     // 按下 Escape 时触发弹窗取消操作
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
+      if (!isDeleting && event.key === 'Escape') onCancel();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onCancel]);
+  }, [onCancel, isDeleting]);
 
   // 删除成功后关闭弹窗，失败时保留会话并允许重试
   const handleConfirm = async () => {
@@ -792,7 +800,7 @@ function NewConversationDialog({ onCancel, onConfirm }: { onCancel: () => void; 
   };
 
   return (
-    <div className={styles.dialogOverlay} onMouseDown={onCancel}>
+    <div className={styles.dialogOverlay} onMouseDown={isDeleting ? undefined : onCancel}>
       <section
         className={styles.dialog}
         role="dialog"
@@ -911,6 +919,7 @@ export default function AgentChat() {
 
   // 发送当前输入和附件；关闭记忆时保留附件供同一会话后续追问继续参考
   const handleSend = (text: string, options?: SendMessageOptions) => {
+    if (isNewConversationDialogOpen) return;
     if (memoryEnabled === true) {
       setAttachments((current) => ({ ...current, documents: [], files: [] }));
     }
@@ -1004,7 +1013,7 @@ export default function AgentChat() {
       <AgentComposer
         input={input}
         isStreaming={isStreaming}
-        isRestoring={isRestoring}
+        isRestoring={isRestoring || isNewConversationDialogOpen}
         attachments={attachments}
         onInputChange={setInput}
         onSend={handleSend}

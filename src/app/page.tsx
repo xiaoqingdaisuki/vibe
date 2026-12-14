@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { BlogCard } from '@/features/blog/components/BlogCard';
-import { getBlogPosts } from '@/features/blog/lib/posts';
-import { getRecentUpdates } from '@/features/home/lib/get-recent-updates';
+import { getPublishedBlogPostBySlug } from '@/features/blog/lib/posts';
+import { getRecentUpdates, RECENT_UPDATE_REFERENCES } from '@/features/home/lib/get-recent-updates';
 import { LabCard } from '@/features/lab/components/LabCard';
 import { labApps } from '@/features/lab/registry';
 import styles from './styles/Home.module.css';
@@ -15,7 +15,12 @@ export const metadata = {
 
 // 首页组件，展示站点介绍和最近更新
 export default function HomePage() {
-  const recentUpdates = getRecentUpdates({ apps: labApps, posts: getBlogPosts() });
+  const recentUpdates = getRecentUpdates({
+    apps: labApps,
+    posts: RECENT_UPDATE_REFERENCES.map((ref) =>
+      ref.kind === 'blog' ? getPublishedBlogPostBySlug(ref.slug) : null,
+    ).filter((post) => post !== null),
+  });
 
   return (
     <div className={styles.hero}>

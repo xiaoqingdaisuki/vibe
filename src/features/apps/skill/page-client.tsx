@@ -5,13 +5,10 @@
 import { useState } from 'react';
 import type { Skill } from './types';
 import { skillCatalog } from './data';
-import { renderSkillNotes } from './render-skill-notes';
+import dynamic from 'next/dynamic';
 import styles from './styles/Skill.module.css';
 
-// 将 markdown 内容渲染为 React 节点
-function MarkdownRenderer({ content }: { content: string }) {
-  return <div className={styles.markdown}>{renderSkillNotes(content)}</div>;
-}
+const SkillNotes = dynamic(() => import('./SkillNotes'), { loading: () => <p role="status">加载中…</p> });
 
 // 技能卡片，点击进入详情页
 function SkillCard({ skill, onClick }: { skill: Skill; onClick: () => void }) {
@@ -92,7 +89,7 @@ function SkillDetail({ skill, onBack }: { skill: Skill; onBack: () => void }) {
 
       <div className={styles.content}>
         <h2 className={styles.contentTitle}>Notes</h2>
-        <MarkdownRenderer content={skill.notes} />
+        <SkillNotes id={skill.id} />
       </div>
     </div>
   );

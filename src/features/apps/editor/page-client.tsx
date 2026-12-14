@@ -17,6 +17,8 @@ import { useVibeTheme } from './use-vibe-theme';
 export function OnlineEditor(): ReactElement {
   const {
     activeEditor,
+    hasLoadedStorage,
+    saveFailed,
     addEditor,
     closeEditor,
     editors,
@@ -62,6 +64,7 @@ export function OnlineEditor(): ReactElement {
 
   return (
     <section className={styles.editor} aria-labelledby="online-editor-title">
+      {saveFailed && <p role="alert">本地保存失败，离开前请复制源码备份。</p>}
       <header className={styles.header}>
         <div>
           <p className={styles.eyebrow}>Live workspace</p>
@@ -72,7 +75,7 @@ export function OnlineEditor(): ReactElement {
         <p className={styles.description}>在线编辑 React 与 HTML、CSS、JavaScript，实时预览效果。</p>
       </header>
 
-      <div className={styles.workspace}>
+      <div className={styles.workspace} inert={!hasLoadedStorage} aria-busy={!hasLoadedStorage}>
         <section className={styles.sourceWorkspace} aria-label="代码编辑区">
           <EditorTabs
             activeEditorId={activeEditor.id}

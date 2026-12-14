@@ -6,9 +6,11 @@ import { Breadcrumb } from '@/components/shared/Breadcrumb';
 import { BlogContent } from '@/features/blog/components/BlogContent';
 import { BlogTableOfContents } from '@/features/blog/components/BlogTableOfContents';
 import { getBlogHeadings } from '@/features/blog/lib/headings';
-import { getPublishedBlogPostBySlug, getPublishedBlogSlugs } from '@/features/blog/lib/posts';
+import { cache } from 'react';
+import { getPublishedBlogPostBySlug as readPost, getPublishedBlogSlugs } from '@/features/blog/lib/posts';
 import styles from '@/features/blog/styles/BlogPost.module.css';
 
+const getPublishedBlogPostBySlug = cache(readPost);
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
 }

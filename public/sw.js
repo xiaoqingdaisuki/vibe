@@ -1,7 +1,7 @@
 /** 管理应用离线资源缓存、缓存版本与请求回退 */
 
-const PRECACHE_NAME = 'vibe-pwa-precache-v3';
-const RUNTIME_CACHE_NAME = 'vibe-pwa-runtime-v3';
+const PRECACHE_NAME = 'vibe-pwa-precache-v4';
+const RUNTIME_CACHE_NAME = 'vibe-pwa-runtime-v4';
 const PRECACHE_URLS = ['/', '/offline', '/manifest.webmanifest', '/icon', '/apple-icon', '/icons/vibe-icon.svg'];
 
 // 判断响应是否可被安全写入缓存
@@ -30,41 +30,40 @@ async function activateServiceWorker() {
   await self.clients.claim();
 }
 
-// 在线优先获取页面，网络不可用时回退到访问过的页面或离线页
-async function networkFirstNavigation(request) {
-  const runtimeCache = await caches.open(RUNTIME_CACHE_NAME);
-
+// 写入失败不影响网络响应，按插入顺序限制缓存数量
+async function storeResponse(request, response) {
   try {
-    const response = await fetch(request);
-
-    if (isCacheableResponse(response)) {
-      await runtimeCache.put(request, response.clone());
-    }
-
-    return response;
+    const cache = await caches.open(RUNTIME_CACHE_NAME);
+    await cache.put(request, response);
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, Math.max(0, keys.length - 180)).map((key) => cache.delete(key)));
   } catch {
-    const cachedPage = (await runtimeCache.match(request)) || (await caches.match(request));
-    return cachedPage || (await caches.match('/offline')) || Response.error();
+    /* 缓存不可用时继续在线使用 */
   }
 }
 
-// 缓存优先提供已访问的静态资源，减少离线访问时的缺失样式和脚本
-async function cacheFirstAsset(request) {
-  const runtimeCache = await caches.open(RUNTIME_CACHE_NAME);
-  const cachedAsset = await runtimeCache.match(request);
-
-  if (cachedAsset) return cachedAsset;
-
+// 对构建资源采用缓存优先，页面和可变资源采用网络优先
+async function respond(event, immutable) {
+  const { request } = event;
+  if (immutable) {
+    const cached = await caches.match(request).catch(() => null);
+    if (cached) return cached;
+  }
   try {
     const response = await fetch(request);
-
     if (isCacheableResponse(response)) {
-      await runtimeCache.put(request, response.clone());
+      try {
+        event.waitUntil(storeResponse(request, response.clone()));
+      } catch {
+        /* 事件已结束 */
+      }
     }
-
     return response;
   } catch {
-    return caches.match(request).then((cachedResponse) => cachedResponse || Response.error());
+    const cached = await caches.match(request).catch(() => null);
+    if (cached) return cached;
+    if (request.mode === 'navigate') return (await caches.match('/offline').catch(() => null)) || Response.error();
+    return Response.error();
   }
 }
 
@@ -98,15 +97,19 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   // GBA 页面依赖跨源隔离，必须直接从网络读取响应头和 WASM 资源
-  if (url.pathname === '/lab/gba' || url.pathname.startsWith('/assets/gba/') || url.pathname.startsWith('/_next/'))
+  if (
+    url.pathname === '/lab/gba' ||
+    url.pathname.startsWith('/assets/gba/') ||
+    (url.pathname.startsWith('/_next/') && !url.pathname.startsWith('/_next/static/'))
+  )
     return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(respond(event, false));
     return;
   }
 
   if (isStaticAssetRequest(request, url)) {
-    event.respondWith(cacheFirstAsset(request));
+    event.respondWith(respond(event, url.pathname.startsWith('/_next/static/')));
   }
 });

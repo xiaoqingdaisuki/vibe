@@ -2,7 +2,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   countFlags,
   createEmptyBoard,
@@ -41,10 +41,14 @@ export default function Minesweeper() {
   const [customError, setCustomError] = useState<string | null>(null);
   const [gameSequence, setGameSequence] = useState(0);
 
+  const startedAt = useRef<number | null>(null);
   // 游玩阶段每秒累计用时，离开该阶段时停止计时
   useEffect(() => {
     if (status !== 'playing') return;
-    const timer = window.setInterval(() => setElapsedSeconds((current) => current + 1), 1_000);
+    const timer = window.setInterval(
+      () => setElapsedSeconds(Math.floor((Date.now() - (startedAt.current ?? Date.now())) / 1000)),
+      1_000,
+    );
     return () => window.clearInterval(timer);
   }, [status]);
 
@@ -54,6 +58,7 @@ export default function Minesweeper() {
     setBoard(createEmptyBoard(nextConfig));
     setDifficulty(nextDifficulty);
     setStatus('ready');
+    startedAt.current = null;
     setElapsedSeconds(0);
     setMode('reveal');
     setGameSequence((current) => current + 1);
@@ -61,6 +66,8 @@ export default function Minesweeper() {
 
   // 根据揭棋结果判断胜负并更新游戏状态
   const finishReveal = (nextBoard: Cell[], hitMine: boolean) => {
+    startedAt.current ??= Date.now();
+    setElapsedSeconds(Math.floor((Date.now() - startedAt.current) / 1000));
     if (hitMine) {
       setBoard(revealAllMines(nextBoard));
       setStatus('lost');

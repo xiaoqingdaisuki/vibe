@@ -121,16 +121,21 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds));
 }
 
-// 申请一个仅绑定回环地址的空闲端口，避免占用固定端口
-function getFreePort(): Promise<number> {
+// 固定本地来源以跨重启恢复浏览器存储，端口冲突时停止启动
+function checkDesktopPort(): Promise<number> {
+  const port = Number(process.env.VIBE_DESKTOP_PORT ?? (app.isPackaged ? 48731 : 48732));
+  if (!Number.isInteger(port) || port < 1024 || port > 65535)
+    throw new Error('VIBE_DESKTOP_PORT 必须是 1024 到 65535 的整数');
   return new Promise(
-    // 监听临时端口并在释放探测服务后返回可用端口
+    // 检查预定端口是否可用，禁止静默切换存储来源
     (resolvePort, reject) => {
       const probe = createServer();
 
-      probe.once('error', reject);
+      probe.once('error', () =>
+        reject(new Error('本地端口 ' + port + ' 不可用。请释放端口后重试，以保留原有存储来源。')),
+      );
       probe.listen(
-        0,
+        port,
         '127.0.0.1',
         // 校验探测服务的监听地址，再关闭探测服务
         () => {
@@ -268,7 +273,7 @@ function handleDevelopmentProcessExit(code: number | null, signal: NodeJS.Signal
 
 // 启动开发模式或生产模式的本地 Next 服务并等待其就绪
 async function startNextServer(): Promise<URL> {
-  const port = await getFreePort();
+  const port = await checkDesktopPort();
   const serverUrl = new URL(`http://127.0.0.1:${port}`);
   const environment = createServerEnvironment(port);
 

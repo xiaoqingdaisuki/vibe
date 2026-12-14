@@ -3,6 +3,7 @@
 import {
   useEffect,
   useRef,
+  useEffectEvent,
   useState,
   type ChangeEvent,
   type MouseEvent as ReactMouseEvent,
@@ -14,7 +15,7 @@ import { createGbaEmulator, type GbaEmulator } from './emulator';
 import { copyBytesToArrayBuffer, readGbaRom } from './rom';
 import { loadGbaSave, requestPersistentStorage, saveGbaSave } from './save-storage';
 import { getNextGbaSpeed } from './speed';
-import { confirmGbaReset } from './reset-confirmation';
+import { afterGbaSave, confirmGbaReset } from './reset-confirmation';
 import { GBA_KEY_BINDINGS } from './keyboard';
 import type { GbaButton, GbaCheat, GbaPhase, GbaRom, GbaSpeed } from './types';
 
@@ -110,8 +111,9 @@ export function useGbaSession(): GbaSession {
   // 保存组件是否仍然挂载，避免异步加载完成后更新已卸载页面
   const mountedRef = useRef(true);
   // 保存当前存档写入函数，供 visibilitychange 监听器调用
-  const persistSaveRef = useRef<() => Promise<void>>(async () => undefined);
+  const persistSaveRef = useRef<() => Promise<boolean>>(async () => true);
   // 保存是否已经收到核心的存档变化通知
+  const saveRevision = useRef(0);
   const saveDirtyRef = useRef(false);
   // 保存是否已经收到第一帧，避免每帧触发 React 重渲染
   const frameReadyRef = useRef(false);
@@ -225,35 +227,42 @@ export function useGbaSession(): GbaSession {
   }
 
   // 将当前存档写入 IndexedDB，并更新界面上的保存状态
-  async function persistCurrentSave(): Promise<void> {
+  async function persistCurrentSave(): Promise<boolean> {
     const emulator = emulatorRef.current;
     const currentRom = romRef.current;
-    if (!emulator || !currentRom) return;
+    if (!emulator || !currentRom) return true;
 
-    const data = emulator.readSave();
-    if (!data?.byteLength) {
-      setSaveMessage('该 ROM 尚未创建电池存档');
-      return;
-    }
-
-    setSaveMessage('正在保存…');
+    const revision = saveRevision.current;
     try {
+      const data = emulator.readSave();
+      if (!data?.byteLength) {
+        setSaveMessage('该 ROM 尚未创建电池存档');
+        return !saveDirtyRef.current;
+      }
+
+      setSaveMessage('正在保存…');
       await saveGbaSave({
         coreVersion: emulator.getVersion(),
         data: copyBytesToArrayBuffer(data),
         romHash: currentRom.hash,
         updatedAt: Date.now(),
       });
-      if (emulatorRef.current !== emulator || romRef.current !== currentRom) return;
+      if (emulatorRef.current !== emulator || romRef.current !== currentRom) return false;
+      if (revision !== saveRevision.current) {
+        setSaveMessage('存档已更新，请重新保存');
+        return false;
+      }
       saveDirtyRef.current = false;
       if (mountedRef.current) {
         setLastSavedAt(Date.now());
         setSaveMessage('已保存到本机');
       }
+      return true;
     } catch {
       if (mountedRef.current && emulatorRef.current === emulator && romRef.current === currentRom) {
         setSaveMessage('保存失败，请检查浏览器存储权限');
       }
+      return false;
     }
   }
 
@@ -278,7 +287,10 @@ export function useGbaSession(): GbaSession {
       },
       // 当前模拟器产生存档变更时标记需要持久化
       onSaveDirty: () => {
-        if (isCurrentLoad(requestId)) saveDirtyRef.current = true;
+        if (emulatorRef.current === nextEmulator) {
+          saveRevision.current++;
+          saveDirtyRef.current = true;
+        }
       },
     });
 
@@ -301,14 +313,21 @@ export function useGbaSession(): GbaSession {
 
   // 释放当前按键、保存存档并销毁旧的 WASM 实例
   async function stopCurrentEmulator(requestId?: number): Promise<boolean> {
-    await persistCurrentSave();
-    if (requestId !== undefined && !isCurrentLoad(requestId)) return false;
-    for (const button of pressedButtonsRef.current) emulatorRef.current?.release(button);
-    pressedButtonsRef.current.clear();
-    emulatorRef.current?.destroy();
-    emulatorRef.current = null;
-    romRef.current = null;
-    return true;
+    return afterGbaSave({
+      save: persistCurrentSave,
+      current: () => requestId === undefined || isCurrentLoad(requestId),
+      onFailure: () => {
+        emulatorRef.current?.pause();
+        setPhase('paused');
+      },
+      // 完成存档后才释放旧会话资源
+      proceed: () => {
+        releaseAllButtons();
+        emulatorRef.current?.destroy();
+        emulatorRef.current = null;
+        romRef.current = null;
+      },
+    });
   }
 
   // 读取文件、恢复存档并启动新的 GBA 会话
@@ -423,9 +442,16 @@ export function useGbaSession(): GbaSession {
     if (!emulatorRef.current || !romRef.current) return;
     if (!confirmGbaReset(window.confirm.bind(window))) return;
 
-    await persistCurrentSave();
-    emulatorRef.current.reset();
-    setPhase('running');
+    const emulator = emulatorRef.current;
+    const requestId = loadRequestRef.current;
+    await afterGbaSave({
+      save: persistCurrentSave,
+      current: () => isCurrentLoad(requestId) && emulator === emulatorRef.current,
+      proceed: () => {
+        emulator.reset();
+        setPhase('running');
+      },
+    });
   }
 
   // 手动触发一次电池存档写入
@@ -581,26 +607,7 @@ export function useGbaSession(): GbaSession {
     pressedButtonsRef.current.clear();
   }
 
-  // 同步浏览器全屏状态，并在离开全屏时释放所有触屏按键
-  useEffect(() => {
-    // 同步全屏状态并在退出时释放触屏按键
-    function handleFullscreenChange(): void {
-      const active = document.fullscreenElement === appRef.current;
-      setIsTouchFullscreen(active);
-      if (!active) {
-        releaseAllButtons();
-        try {
-          window.screen.orientation?.unlock();
-        } catch {
-          // 浏览器不支持解锁方向时无需额外处理
-        }
-      }
-    }
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
-
+  useFullscreenReset(appRef, setIsTouchFullscreen, releaseAllButtons);
   // 导出存档写入函数，供页面隐藏或切换时的生命周期监听器调用
   useEffect(() => {
     persistSaveRef.current = persistCurrentSave;
@@ -649,15 +656,9 @@ export function useGbaSession(): GbaSession {
     };
   }, []);
 
-  // 每 15 秒检查一次核心是否产生新存档并写入 IndexedDB
-  useEffect(() => {
-    if (phase !== 'running') return undefined;
-    const interval = window.setInterval(() => {
-      if (saveDirtyRef.current) void persistSaveRef.current();
-    }, 15_000);
-    return () => window.clearInterval(interval);
-  }, [phase]);
-
+  useAutoSave(phase, () => {
+    if (saveDirtyRef.current) void persistSaveRef.current();
+  });
   // 组件卸载时保存存档并释放 WASM 资源
   useEffect(() => {
     mountedRef.current = true;
@@ -716,4 +717,44 @@ export function useGbaSession(): GbaSession {
       handleButtonRelease,
     },
   };
+}
+
+// 全屏变化时还原输入与方向锁定
+function useFullscreenReset(
+  appRef: RefObject<HTMLDivElement | null>,
+  setIsTouchFullscreen: (active: boolean) => void,
+  release: () => void,
+) {
+  const releaseAllButtons = useEffectEvent(release);
+  // 同步浏览器全屏状态，并在离开全屏时释放所有触屏按键
+  useEffect(() => {
+    // 同步全屏状态并在退出时释放触屏按键
+    function handleFullscreenChange(): void {
+      const active = document.fullscreenElement === appRef.current;
+      setIsTouchFullscreen(active);
+      if (!active) {
+        releaseAllButtons();
+        try {
+          window.screen.orientation?.unlock();
+        } catch {
+          // 浏览器不支持解锁方向时无需额外处理
+        }
+      }
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, [appRef, setIsTouchFullscreen]);
+}
+// 只在运行时启动周期存档
+function useAutoSave(phase: GbaPhase, save: () => void) {
+  const tick = useEffectEvent(save);
+  // 每 15 秒检查一次核心是否产生新存档并写入 IndexedDB
+  useEffect(() => {
+    if (phase !== 'running') return undefined;
+    const interval = window.setInterval(() => {
+      tick();
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [phase]);
 }

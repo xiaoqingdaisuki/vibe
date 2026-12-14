@@ -1,3 +1,4 @@
+import { writeJson } from '../../../lib/storage.ts';
 /** 在线编辑器：版本化工作区数据恢复与保存 */
 
 import { createDefaultWorkspace } from './data.ts';
@@ -86,14 +87,5 @@ export function loadWorkspace(storage: WorkspaceStorage | null): OnlineEditorWor
 
 // 保存当前工作区，调用方可据返回值更新保存状态
 export function saveWorkspace(storage: WorkspaceStorage | null, workspace: OnlineEditorWorkspace): boolean {
-  if (!storage) {
-    return false;
-  }
-
-  try {
-    storage.setItem(ONLINE_EDITOR_STORAGE_KEY, JSON.stringify(workspace));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(storage, ONLINE_EDITOR_STORAGE_KEY, workspace).ok;
 }

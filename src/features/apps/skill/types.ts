@@ -7,6 +7,5 @@ export interface Skill {
   description: string;
   level: 'beginner' | 'intermediate' | 'advanced' | 'expert';
   agents: string[];
-  notes: string;
   link?: string;
 }

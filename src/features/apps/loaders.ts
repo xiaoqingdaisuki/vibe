@@ -1,11 +1,12 @@
 /** 通过显式动态导入映射按需加载 Lab 应用 */
 
 // 定义 Lab 应用按需加载器的类型
+import type { AppSlug } from '../lab/registry';
 export type LabAppLoader = () => Promise<{
   default: React.ComponentType;
 }>;
 
-const LAB_APP_LOADERS: Record<string, LabAppLoader> = {
+const LAB_APP_LOADERS = {
   // 按需加载应用
   map: () => import('./map/page-client'),
   editor: () => import('./editor/page-client'),
@@ -19,9 +20,9 @@ const LAB_APP_LOADERS: Record<string, LabAppLoader> = {
   note: () => import('./note/page-client'),
   mahjong: () => import('./mahjong/page-client'),
   gba: () => import('./gba/page-client'),
-};
+} satisfies Record<AppSlug, LabAppLoader>;
 
 // 根据应用标识获取对应的按需加载器
 export function getLabAppLoader(slug: string): LabAppLoader | undefined {
-  return LAB_APP_LOADERS[slug];
+  return Object.hasOwn(LAB_APP_LOADERS, slug) ? LAB_APP_LOADERS[slug as AppSlug] : undefined;
 }

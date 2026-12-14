@@ -83,21 +83,8 @@ export default async function LabAppPage({ params }: LabAppPageProps) {
   const loadedApp = await loadApp();
   const AppComponent = loadedApp.default;
 
-  // 地图使用完整画布承载全部操作，避免通用页面容器限制地图视野
-  if (app.slug === 'map') {
-    return <AppComponent />;
-  }
-
-  if (app.slug === 'mahjong') {
-    return <AppComponent />;
-  }
-
-  // Adventure 使用自己的桌面三栏画布，避免被 Lab 通用宽度限制压缩
-  if (app.slug === 'rpg') {
-    return <AppComponent />;
-  }
-
-  if (app.slug === 'gba') {
+  if (app.layout === 'fullscreen') return <AppComponent />;
+  if (app.layout === 'standalone') {
     return (
       <div className="page-enter mx-auto max-w-5xl px-4 py-8 md:px-6 md:py-12">
         <AppComponent />

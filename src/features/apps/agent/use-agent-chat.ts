@@ -114,6 +114,7 @@ export function useAgentChat(): AgentChatState {
   const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
   const [toolProgress, setToolProgress] = useState<AgentToolProgress | null>(null);
   const [streamingCompleteIds, setStreamingCompleteIds] = useState<Set<string>>(new Set());
+  const deletingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
@@ -220,7 +221,7 @@ export function useAgentChat(): AgentChatState {
       const hasAttachments = Boolean(
         sessionDocuments?.length || documentAttachmentIds?.length || images?.length || files?.length,
       );
-      if ((!trimmed && !hasAttachments) || abortRef.current || isRestoringRef.current) return;
+      if ((!trimmed && !hasAttachments) || deletingRef.current || abortRef.current || isRestoringRef.current) return;
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -391,7 +392,7 @@ export function useAgentChat(): AgentChatState {
 
   // 删除服务端旧会话后再清空本地状态
   const startNewConversation = useCallback(async (): Promise<boolean> => {
-    if (abortRef.current) return false;
+    if (abortRef.current || deletingRef.current || isRestoringRef.current) return false;
     const conversationId = conversationIdRef.current;
     const userId = userIdRef.current;
     if (conversationId) {
@@ -400,11 +401,14 @@ export function useAgentChat(): AgentChatState {
         return false;
       }
       try {
+        deletingRef.current = true;
         await deleteAgentConversation(conversationId, userId);
       } catch (deleteError) {
         setError(deleteError instanceof Error ? deleteError.message : '旧会话删除失败，请稍后重试');
         setConnectionStatus('error');
         return false;
+      } finally {
+        deletingRef.current = false;
       }
     }
 

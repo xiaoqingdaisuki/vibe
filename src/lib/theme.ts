@@ -85,7 +85,11 @@ export function getThemeInitializationScript(cookieTheme?: string): string {
     (() => {
       let theme = '${serverTheme}';
       try {
-        if (!${hasCookieTheme}) {
+        let storedCookie='';
+ try {storedCookie=document.cookie||'';}catch{/* 本地存储仍可用 */}
+ const cookie = storedCookie.split(';').map(v => v.trim()).find(v => v.startsWith('${THEME_COOKIE_NAME}='))?.split('=')[1];
+        if (!${hasCookieTheme} && (cookie === 'light' || cookie === 'dark')) theme = cookie;
+        else if (!${hasCookieTheme}) {
           const savedTheme = localStorage.getItem('${THEME_STORAGE_KEY}');
           if (savedTheme === 'light' || savedTheme === 'dark') theme = savedTheme;
         }

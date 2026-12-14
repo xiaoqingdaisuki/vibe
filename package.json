@@ -14,6 +14,8 @@
     "desktop:make": "pnpm --filter @vibe/desktop make",
     "lint": "eslint .",
     "test": "node --test",
+    "test:e2e": "node scripts/browser-check.mjs",
+    "typecheck:desktop": "tsc -p desktop/tsconfig.json --noEmit",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "prepare": "husky install"
@@ -40,6 +42,7 @@
     "eslint": "^9.x",
     "eslint-config-next": "^16.x",
     "husky": "^9.1.7",
+    "playwright-core": "1.56.1",
     "postcss": "^8.x",
     "tailwindcss": "^4.x",
     "typescript": "^5.x"

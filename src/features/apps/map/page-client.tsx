@@ -3,7 +3,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { EmptyState } from '@/components/shared/EmptyState';
 import type {
   Coordinate,
@@ -17,7 +17,8 @@ import type {
   SearchResult,
 } from './types';
 import { useMapRuntime } from './use-map-runtime';
-import { getLibrary, getServerLibrary, rememberSearch, saveLibrary, subscribeLibrary } from './storage';
+import { useMapLibrary } from './use-map-library';
+import { rememberSearch } from './storage';
 import { createShareUrl, errorMessage, getMapScale } from './utils';
 import { MapIcon } from './components/MapIcon';
 import { PlaceInput } from './components/PlaceInput';
@@ -94,7 +95,7 @@ export default function MapApp() {
   const [lastSearch, setLastSearch] = useState<SearchRequest | null>(null);
   const [route, setRoute] = useState<{ plans: RoutePlan[]; request: RouteRequest; selected: string } | null>(null);
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE);
-  const library = useSyncExternalStore(subscribeLibrary, getLibrary, getServerLibrary);
+  const { library, toggleFavorite, clearHistory } = useMapLibrary(setError, setNotice);
 
   const { controller, status, failure } = useMapRuntime({
     containerRef: canvasRef,
@@ -389,22 +390,6 @@ export default function MapApp() {
       center: center ?? nearbyAnchor.current ?? controller?.getView().center ?? view.center,
       radius,
     });
-  }
-
-  // 收藏只由用户主动保存，写入失败时给出清晰反馈
-  function toggleFavorite(selected: Place): void {
-    const exists = library.favorites.some((item) => item.id === selected.id);
-    if (!exists && library.favorites.length >= 100) {
-      setError('最多保存 100 个地点，请先移除一些收藏。');
-      return;
-    }
-    const favorites = exists
-      ? library.favorites.filter((item) => item.id !== selected.id)
-      : [selected, ...library.favorites];
-    const saved = saveLibrary({ ...library, favorites });
-    setNotice(
-      saved ? (exists ? '已取消收藏。' : '已收藏到当前浏览器。') : '浏览器存储不可用，此收藏仅在当前页面保留。',
-    );
   }
 
   // 手动重新定位并区分精确定位与 IP 定位
@@ -827,7 +812,7 @@ export default function MapApp() {
                   className={styles.button}
                   disabled={!library.history.length}
                   onClick={() => {
-                    saveLibrary({ ...library, history: [] });
+                    clearHistory();
                   }}
                 >
                   清空历史

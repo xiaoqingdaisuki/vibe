@@ -258,7 +258,7 @@ export function SudokuCanvas({
         />
       </div>
       <p className={styles.srOnly} aria-live="polite" aria-atomic="true">
-        {description}
+        {description} 尚有 {values.filter((value) => value === 0).length} 个空格。
       </p>
     </>
   );

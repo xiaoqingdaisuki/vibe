@@ -14,3 +14,25 @@ export function confirmGbaReset(confirm: ConfirmReset): boolean {
   }
   return true;
 }
+
+// 仅在写入成功且操作仍属于当前会话时释放或重置核心
+export async function afterGbaSave({
+  save,
+  current,
+  proceed,
+  onFailure,
+}: {
+  save: () => Promise<boolean>;
+  current: () => boolean;
+  proceed: () => void;
+  onFailure?: () => void;
+}): Promise<boolean> {
+  const saved = await save().catch(() => false);
+  if (!current()) return false;
+  if (!saved) {
+    onFailure?.();
+    return false;
+  }
+  proceed();
+  return true;
+}

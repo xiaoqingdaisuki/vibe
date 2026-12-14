@@ -9,6 +9,11 @@ const BLOG_DIR = path.join(process.cwd(), 'src/content/blog');
 const BLOG_EXTENSIONS = ['.mdx', '.md'] as const;
 const BLOG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
 
+// 以日历日期进行排序，防止无效月份和闰日参与列表
+function validDate(value: string): boolean {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 // 校验并提取 gray-matter frontmatter 中的元数据
 function parseBlogMetadata(data: unknown): BlogPostMetadata | null {
   if (typeof data !== 'object' || data === null) {
@@ -22,6 +27,7 @@ function parseBlogMetadata(data: unknown): BlogPostMetadata | null {
     typeof metadata.title !== 'string' ||
     typeof metadata.description !== 'string' ||
     typeof metadata.date !== 'string' ||
+    !validDate(metadata.date) ||
     typeof metadata.category !== 'string'
   ) {
     return null;
@@ -31,7 +37,7 @@ function parseBlogMetadata(data: unknown): BlogPostMetadata | null {
     return null;
   }
 
-  if (metadata.updated !== undefined && typeof metadata.updated !== 'string') {
+  if (metadata.updated !== undefined && (typeof metadata.updated !== 'string' || !validDate(metadata.updated))) {
     return null;
   }
 

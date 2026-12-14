@@ -22,11 +22,12 @@ function getErrorMessage(payload: unknown, status: number): string {
 }
 
 // 调用图像生成API，返回base64图片数据
-export async function generateAgentImage(prompt: string): Promise<GeneratedImage> {
+export async function generateAgentImage(prompt: string, signal?: AbortSignal): Promise<GeneratedImage> {
   let response: Response;
   try {
     response = await fetch(IMAGE_API_URL, {
       method: 'POST',
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt }),
     });
