@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "author": "xiaoqingdaisuki",
   "private": true,
+  "packageManager": "pnpm@12.30.1",
   "type": "module",
   "scripts": {
     "dev": "next dev --turbopack --port 3000",
@@ -18,33 +19,43 @@
     "typecheck:desktop": "tsc -p desktop/tsconfig.json --noEmit",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
-    "prepare": "husky install"
+    "prepare": "husky"
   },
   "dependencies": {
-    "@thenick775/mgba-wasm": "2.5.1",
-    "acorn": "^8.18.0",
-    "dayjs": "^1.11.21",
+    "@thenick775/mgba-wasm": "2.7.1",
+    "acorn": "^8.19.2",
+    "dayjs": "^1.11.23",
     "gray-matter": "^4.0.3",
-    "next": "^16.0.0",
+    "next": "^16.5.3",
     "next-mdx-remote": "^6.0.0",
-    "pixi.js": "^8.20.1",
-    "prettier": "^3",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "pixi.js": "^8.24.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.0",
-    "@commitlint/config-conventional": "^21.2.0",
-    "@tailwindcss/postcss": "^4.x",
-    "@types/node": "^22.x",
-    "@types/react": "^19.x",
-    "@types/react-dom": "^19.x",
-    "eslint": "^9.x",
-    "eslint-config-next": "^16.x",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
     "husky": "^9.1.7",
-    "playwright-core": "1.56.1",
-    "postcss": "^8.x",
-    "tailwindcss": "^4.x",
-    "typescript": "^5.x"
+    "playwright-core": "1.66.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  },
+  "engines": {
+    "node": "26.x"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.1",
+      "onFail": "download"
+    }
   }
 }

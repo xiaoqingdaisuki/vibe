@@ -24,11 +24,11 @@ Lab apps are registered in `src/features/lab/registry.ts` and loaded on demand t
 
 ## Tech Stack
 
-- Next.js 16 App Router, React 19, and TypeScript in strict mode
-- Tailwind CSS v4 for layout and base styles, with CSS Modules for feature-specific complex styles
-- `next-mdx-remote` and `gray-matter` for local Markdown and MDX content
-- The Node.js test runner, ESLint, Prettier, Husky, and Commitlint
-- pnpm for dependencies and scripts, with deployment on Vercel
+- Next.js 16.5 App Router, React 19.3, and TypeScript 6.0 in strict mode
+- Tailwind CSS 4.3 and PostCSS 8.5 for base styles and layout, with CSS Modules for feature-specific styles
+- `next-mdx-remote` 6 and `gray-matter` 4 for local Markdown and MDX content
+- Node.js 26 LTS test runner, Playwright 1.66, ESLint 9.39, Prettier 3.10, Husky 9, and Commitlint 21
+- pnpm 12.30 workspaces, Electron 45 and electron-builder 26 for desktop, and Vercel for web deployment
 
 The project is organized by responsibility: `src/app/` contains routes, metadata, and server endpoints; `src/features/` contains product features and Lab apps; `src/components/` contains shared UI; `src/lib/` contains pure utilities and site configuration; `src/content/blog/` contains blog content; and `public/` contains fonts, icons, the service worker, and other static assets. Tests are colocated with their modules as `*.test.ts` files.
 

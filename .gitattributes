@@ -1,3 +1,4 @@
 # 将文本文件统一为 LF 换行
 
 * text=auto eol=lf
+public/assets/gba/mgba.data binary

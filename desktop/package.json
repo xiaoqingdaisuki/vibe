@@ -16,7 +16,7 @@
     "make": "pnpm run build && electron-builder --win --publish never"
   },
   "devDependencies": {
-    "electron": "44.4.3",
-    "electron-builder": "26.15.3"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   }
 }

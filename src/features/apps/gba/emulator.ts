@@ -81,10 +81,10 @@ export interface GbaEmulatorCallbacks {
   onFrame: () => void;
 }
 
-// 通过固定路径加载 WASM 二进制，避免打包器把大文件内联进页面脚本
-function locateWasmFile(path: string): string {
-  if (!path.endsWith('.wasm')) return path;
-  return new URL('/assets/gba/mgba.wasm', window.location.href).toString();
+// 从同一静态目录加载 mGBA 的 WASM 和配套数据文件
+function locateMgbaFile(path: string, prefix: string): string {
+  if (path !== 'mgba.wasm' && path !== 'mgba.data') return prefix + path;
+  return new URL(`/assets/gba/${path}`, window.location.href).toString();
 }
 
 // 删除虚拟文件系统中上一次会话留下的同名文件
@@ -173,7 +173,7 @@ export class GbaEmulator {
     canvas.width = 240;
     canvas.height = 160;
     const factory = await loadMgbaFactory();
-    const runtime = await factory({ canvas, locateFile: locateWasmFile });
+    const runtime = await factory({ canvas, locateFile: locateMgbaFile });
     await runtime.FSInit();
     clearEphemeralFiles(runtime);
     await runtime.FSSync();
