@@ -128,7 +128,8 @@ export default function KeyboardApp() {
   const keyboard = device === 'keyboard';
   const { running, finished, speed } = round;
   const target = keyboard ? key : buttons[button];
-  const best = Math.max(settings[device], finished ? speed : 0);
+  const suspectPacing = keyboard && round.suspectPacing;
+  const best = Math.max(settings[device], finished && !suspectPacing && !round.lostFocus ? speed : 0);
   const time = seconds ? seconds - round.elapsed / 1000 : round.elapsed / 1000;
 
   // 在客户端恢复设置，避免服务端渲染读取浏览器存储
@@ -191,6 +192,8 @@ export default function KeyboardApp() {
   // 选键时仅记录物理键码，常规测试时保留表单和导航的键盘操作
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (!keyboard || event.isComposing || !event.code || event.code === 'Unidentified') return;
+    // 切换键盘布局时不要让系统快捷键启动空格测试或更换选键
+    if (event.metaKey && event.code === 'Space') return;
     const down = event.type === 'keydown';
     if (selecting) {
       event.preventDefault();
@@ -211,12 +214,12 @@ export default function KeyboardApp() {
   // 离开窗口时取消未完成的按压
   useEffect(() => {
     const cancel = () => counter.current?.cancel(true);
-    window.addEventListener('keydown', handleKey);
-    window.addEventListener('keyup', handleKey);
+    window.addEventListener('keydown', handleKey, true);
+    window.addEventListener('keyup', handleKey, true);
     window.addEventListener('blur', cancel);
     return () => {
-      window.removeEventListener('keydown', handleKey);
-      window.removeEventListener('keyup', handleKey);
+      window.removeEventListener('keydown', handleKey, true);
+      window.removeEventListener('keyup', handleKey, true);
       window.removeEventListener('blur', cancel);
     };
   }, []);
@@ -322,7 +325,7 @@ export default function KeyboardApp() {
           {[
             [seconds ? '剩余时间 (s)' : '已用时间 (s)', time.toFixed(1)],
             ['按键次数', round.hits],
-            ['速度 (CPS)', speed.toFixed(2)],
+            [suspectPacing ? '接收速度 (CPS)' : '速度 (CPS)', speed.toFixed(2)],
           ].map(([name, value]) => (
             <div key={name} className="min-w-0 px-1">
               <dt className="text-xs text-secondary md:text-sm">{name}</dt>
@@ -367,18 +370,26 @@ export default function KeyboardApp() {
             <p role="status" className="text-sm text-secondary md:text-base">
               {selecting
                 ? '按下并松开要测试的键'
-                : round.settling
-                  ? '正在统计截止前的按键…'
-                  : finished
-                    ? seconds + ' 秒内按键 ' + round.hits + ' 次，平均 ' + speed.toFixed(2) + ' CPS'
-                    : keyboard
-                      ? running
-                        ? '连续按下并松开目标键'
-                        : '按下上方按键或点击「开始」'
-                      : running
-                        ? '在此区域连续点击鼠标' + target
-                        : '在此区域点击鼠标' + target + '开始'}
+                : suspectPacing
+                  ? '按键事件约每 31 ms 到达一次，可能受输入法限速。本轮仅显示浏览器接收值，不计入最佳成绩。'
+                  : round.settling
+                    ? '正在统计截止前的按键…'
+                    : finished
+                      ? seconds + ' 秒内按键 ' + round.hits + ' 次，平均 ' + speed.toFixed(2) + ' CPS'
+                      : keyboard
+                        ? running
+                          ? '连续按下并松开目标键'
+                          : '按下上方按键或点击「开始」'
+                        : running
+                          ? '在此区域连续点击鼠标' + target
+                          : '在此区域点击鼠标' + target + '开始'}
             </p>
+            {keyboard && !selecting && (!running || suspectPacing) && (
+              <p className="max-w-md text-sm leading-relaxed text-secondary">
+                Windows 高频连发测试前，请按 <kbd className="font-semibold text-foreground">Win + 空格</kbd>{' '}
+                切换到英语（美国）键盘，确认任务栏显示 ENG。
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 md:p-6">

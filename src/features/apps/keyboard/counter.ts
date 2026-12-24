@@ -11,6 +11,8 @@ export class Counter {
   private finished = false;
   private pressed: number | null = null;
   private previous: number | null = null;
+  private previousRelease: number | null = null;
+  private pacedPairs = 0;
   private hits = 0;
   private repeats = 0;
   private lostFocus = false;
@@ -40,8 +42,17 @@ export class Counter {
     } else if (kind === 'press') {
       this.pressed = time;
     } else if (this.pressed !== null && time >= this.pressed) {
+      // 实测输入法排队时，按下和松开各占约 15.6 ms。仅按周期判断会误伤普通连发。
+      if (
+        this.previousRelease !== null &&
+        Math.abs(this.pressed - this.previousRelease - 15.625) < 4 &&
+        Math.abs(time - this.pressed - 15.625) < 4
+      ) {
+        this.pacedPairs++;
+      }
       if (this.previous !== null) this.addInterval(this.pressed - this.previous);
       this.previous = this.pressed;
+      this.previousRelease = time;
       this.pressed = null;
       this.hits++;
     }
@@ -83,6 +94,8 @@ export class Counter {
       speed: elapsed ? Number(((this.hits * 1000) / elapsed).toFixed(2)) : 0,
       down: this.pressed !== null && now < this.deadline,
       repeats: this.repeats,
+      // 只做异常提示，不用推算值替代真实收到的次数
+      suspectPacing: this.hits >= 25 && this.pacedPairs >= (this.hits - 1) * 0.75,
       lostFocus: this.lostFocus,
       maxLag: this.maxLag,
       mean: this.hits > 1 ? this.mean : null,

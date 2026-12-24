@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Counter, sampleLimit } from './counter.ts';
 
+test('持续出现约 15.6 ms 的双边间隔时提示排队，保留原始计数', () => {
+  for (const hold of [15.625, 2]) {
+    const c = new Counter();
+    c.begin(0, 10);
+    for (let i = 0; i < 320; i++) {
+      const time = i * 31.25;
+      c.record('press', time, time + 1);
+      c.record('release', time + hold, time + hold + 1);
+    }
+    const result = c.snapshot(10000);
+    assert.equal(result.suspectPacing, hold === 15.625);
+    assert.equal(result.hits, 320);
+    assert.equal(result.speed, 32);
+  }
+});
+
 test('零秒模式忽略重复按下、重复松键和失焦前的未完成按键', () => {
   const c = new Counter();
   c.begin(0, 0);
