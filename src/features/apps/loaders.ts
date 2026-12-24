@@ -7,6 +7,7 @@ export type LabAppLoader = () => Promise<{
 }>;
 
 const LAB_APP_LOADERS = {
+  keyboard: () => import('./keyboard/page-client'),
   // 按需加载应用
   map: () => import('./map/page-client'),
   editor: () => import('./editor/page-client'),

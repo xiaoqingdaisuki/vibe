@@ -14,6 +14,16 @@ const registeredLabApps = [
     dataSource: 'future-backend',
   },
   {
+    slug: 'keyboard' as const,
+    title: '按键速度测试',
+    description: '测试键盘和鼠标的连按速度，查看每秒按键次数与个人最佳成绩。',
+    category: 'tool',
+    tags: ['keyboard', 'mouse', 'cps'],
+    href: '/lab/keyboard',
+    featured: true,
+    dataSource: 'local',
+  },
+  {
     slug: 'map' as const,
     layout: 'fullscreen',
     title: '地图',
