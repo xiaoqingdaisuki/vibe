@@ -5,6 +5,9 @@ import type { NextConfig } from 'next';
 const isDesktopBuild = process.env.VIBE_DESKTOP_BUILD === 'true';
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: false,
+  },
   ...(isDesktopBuild ? { output: 'standalone' as const } : {}),
   // Turbopack 通过命令行参数启用
   // 桌面构建使用 standalone，Web 构建继续保留 Vercel 的动态能力

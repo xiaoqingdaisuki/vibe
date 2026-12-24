@@ -582,6 +582,12 @@ This guide is the engineering entrypoint for Vibe. When implementation choices a
 - Any modification to `CLAUDE.md` or `AGENTS.md` must be applied to **both** files simultaneously.
 - Before committing, verify that both files are byte-for-byte identical.
 
+### 17.1 Git Commit Messages
+
+- Before every commit, including an amend, run `git log -10 --oneline` and review recent commit messages. If needed, inspect older commits for similar changes.
+- Write every commit message in English, including the subject, body, and footers.
+- Follow the repository's historical style for the commit type, optional scope, and subject wording. Use `type: summary` or `type(scope): summary`, such as `feat: add keyboard and mouse CPS test with interval statistics` or `fix(ci): allow required pnpm dependency build scripts`.
+
 ## 18. Code Commenting Standards
 
 All functions, arrow-function components, and React hooks must have a brief Chinese comment on the line immediately above their definition (one line, `<=` 80 characters) explaining their purpose or core logic. New functions added to the codebase must follow this rule. Large module-level or file-header multi-line comments are not subject to this line-length limit; only the per-function annotation is constrained.
@@ -605,3 +611,13 @@ function isEven(n: number): boolean {
   return n % 2 === 0;
 }
 ```
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
