@@ -1,49 +1,16 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Counter, initialRound, sampleLimit, type InputKind, type Round } from './counter';
+import { sampleLimit, type Round } from './counter';
+import { useKeyboardSettings, validDuration, type Settings } from './use-keyboard-settings';
+import { useRound } from './use-round';
 
-const storageKey = 'vibe:keyboard:v1';
 const buttons = ['左键', '中键', '右键'];
-const defaults = { key: 'Space', seconds: 10, keyboard: 0, mouse: 0 };
 type Device = 'keyboard' | 'mouse';
 const control =
   'min-h-10 rounded-(--radius-sm) px-3 text-sm font-semibold enabled:cursor-pointer enabled:hover:bg-accent-wash enabled:hover:text-accent enabled:active:bg-accent-wash disabled:opacity-60';
 const primary =
   'min-h-11 w-40 rounded-(--radius-md) bg-accent font-semibold text-background hover:bg-accent-hover active:bg-accent-hover cursor-pointer disabled:opacity-50';
-
-// 读取并校验本机设置，隐私模式下仍可正常测试
-function readSettings(): typeof defaults {
-  try {
-    const data: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-    if (
-      data &&
-      typeof data === 'object' &&
-      'key' in data &&
-      typeof data.key === 'string' &&
-      /^[a-zA-Z0-9]{1,40}$/.test(data.key) &&
-      'seconds' in data &&
-      typeof data.seconds === 'number' &&
-      validDuration(data.seconds) &&
-      'keyboard' in data &&
-      typeof data.keyboard === 'number' &&
-      Number.isFinite(data.keyboard) &&
-      data.keyboard >= 0 &&
-      'mouse' in data &&
-      typeof data.mouse === 'number' &&
-      Number.isFinite(data.mouse) &&
-      data.mouse >= 0
-    )
-      return { key: data.key, seconds: data.seconds, keyboard: data.keyboard, mouse: data.mouse };
-  } catch {
-    return defaults;
-  }
-  return defaults;
-}
-
-function validDuration(value: number): boolean {
-  return Number.isSafeInteger(value * 1000) && Number.isInteger(value) && value >= 0;
-}
 
 // 显示输入设备的轮廓图标
 function DeviceIcon({ device }: { device: Device }) {
@@ -116,78 +83,36 @@ function TimingDetails({ round }: { round: Round }) {
 
 // 管理测试设置、输入事件和两种设备各自的最高成绩
 export default function KeyboardApp() {
-  const [saved, setSaved] = useState<typeof defaults | null>(null);
-  const settings = saved ?? defaults;
+  const { settings, save } = useKeyboardSettings();
   const [device, setDevice] = useState<Device>('keyboard');
   const [button, setButton] = useState(0);
   const [selecting, setSelecting] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
-  const counter = useRef<Counter | null>(null);
-  const [round, setRound] = useState(initialRound);
-  const { key, seconds } = settings;
+  const pendingKey = useRef<string | null>(null);
   const keyboard = device === 'keyboard';
+  // 只保存可靠且超过当前纪录的成绩
+  function onFinish(result: Round) {
+    if (!result.lostFocus && !(keyboard && result.suspectPacing) && result.speed > settings[device]) {
+      save({ [device]: result.speed });
+    }
+  }
+  const { round, config, record, resetRound, cancel } = useRound(settings, onFinish);
+  const { key, seconds } = config;
   const { running, finished, speed } = round;
   const target = keyboard ? key : buttons[button];
   const suspectPacing = keyboard && round.suspectPacing;
-  const best = Math.max(settings[device], finished && !suspectPacing && !round.lostFocus ? speed : 0);
+  const best = settings[device];
   const time = seconds ? seconds - round.elapsed / 1000 : round.elapsed / 1000;
+  const duration = draft && validDuration(Number(draft)) ? Number(draft) : seconds;
 
-  // 在客户端恢复设置，避免服务端渲染读取浏览器存储
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setSaved(readSettings()));
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  // 只在配置变更或打破纪录时写入本机
-  useEffect(() => {
-    if (!saved) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ ...saved, [device]: best }));
-    } catch {
-      // 存储不可用时保留本页成绩
-    }
-  }, [saved, device, best]);
-
-  // 切换设置或重试时保留刚完成的纪录
-  function reset(changes: Partial<typeof defaults> = {}) {
-    setSaved({ ...settings, [device]: best, ...changes });
-    counter.current = null;
-    setRound(initialRound);
+  // 结束选键或清空本轮，只有主动修改配置时才保存
+  function reset(changes?: Partial<Settings>) {
+    if (changes) save(changes);
+    resetRound();
+    pendingKey.current = null;
     setSelecting(false);
     setDraft(null);
   }
-
-  // 首次输入立即启动，后续事件直接写计数器，不触发状态更新
-  function record(kind: InputKind | 'start', time: number) {
-    const first = counter.current === null;
-    if (first && kind !== 'start' && kind !== 'press') return;
-    const current = (counter.current ??= new Counter());
-    if (first) current.begin(time, seconds);
-    const now = performance.now();
-    if (kind !== 'start') current.record(kind, time, now);
-    if (first) setRound(current.snapshot(now));
-  }
-
-  // 每帧最多刷新一次，限制高刷屏上的渲染开销
-  useEffect(() => {
-    if (!running) return;
-    let last = -Infinity;
-    let id: number;
-    // 在真实处理时刻读取快照，帧时间只用于节流
-    function refresh(frame: number) {
-      const current = counter.current;
-      if (!current) return;
-      if (frame - last >= 32) {
-        last = frame;
-        const snapshot = current.snapshot(performance.now());
-        setRound(snapshot);
-        if (snapshot.finished) return;
-      }
-      id = requestAnimationFrame(refresh);
-    }
-    id = requestAnimationFrame(refresh);
-    return () => cancelAnimationFrame(id);
-  }, [running]);
 
   // 选键时仅记录物理键码，常规测试时保留表单和导航的键盘操作
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
@@ -197,7 +122,8 @@ export default function KeyboardApp() {
     const down = event.type === 'keydown';
     if (selecting) {
       event.preventDefault();
-      if (!down) reset({ key: event.code });
+      if (down && !event.repeat) pendingKey.current = event.code;
+      if (!down && pendingKey.current === event.code) reset({ key: event.code });
       return;
     }
     if (event.code !== key || finished || draft !== null) return;
@@ -211,22 +137,27 @@ export default function KeyboardApp() {
     record(down ? (event.repeat ? 'repeat' : 'press') : 'release', event.timeStamp);
   });
 
+  // 保持失焦监听稳定
+  const cancelOnBlur = useEffectEvent(() => {
+    pendingKey.current = null;
+    cancel(true);
+  });
+
   // 离开窗口时取消未完成的按压
   useEffect(() => {
-    const cancel = () => counter.current?.cancel(true);
     window.addEventListener('keydown', handleKey, true);
     window.addEventListener('keyup', handleKey, true);
-    window.addEventListener('blur', cancel);
+    window.addEventListener('blur', cancelOnBlur);
     return () => {
       window.removeEventListener('keydown', handleKey, true);
       window.removeEventListener('keyup', handleKey, true);
-      window.removeEventListener('blur', cancel);
+      window.removeEventListener('blur', cancelOnBlur);
     };
   }, []);
 
   // 提交自定义时长，空值或无效数字恢复原设置
   function commitDuration() {
-    if (draft && validDuration(Number(draft)) && Number(draft) !== seconds) reset({ seconds: Number(draft) });
+    if (duration !== seconds) reset({ seconds: duration });
     else setDraft(null);
   }
 
@@ -265,7 +196,10 @@ export default function KeyboardApp() {
               <button
                 disabled={running}
                 className={control + ' flex items-center gap-2 bg-accent-wash text-accent'}
-                onClick={() => setSelecting(!selecting)}
+                onClick={() => {
+                  pendingKey.current = null;
+                  setSelecting(!selecting);
+                }}
               >
                 {selecting ? '按下新键或点击取消' : key}
                 <svg
@@ -348,14 +282,14 @@ export default function KeyboardApp() {
               if (draft !== null && document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
               event.preventDefault();
               event.currentTarget.setPointerCapture(event.pointerId);
-              record('press', event.timeStamp);
+              record('press', event.timeStamp, duration);
             }}
             onPointerUp={(event) => {
               if (!keyboard && event.button === button && event.currentTarget.hasPointerCapture(event.pointerId))
                 record('release', event.timeStamp);
             }}
             onPointerCancel={() => {
-              if (!keyboard) counter.current?.cancel();
+              if (!keyboard) cancel();
             }}
           >
             <span
